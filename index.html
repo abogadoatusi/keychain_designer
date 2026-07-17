@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>キーホルダーデザイナー</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Kaku Gothic ProN','Meiryo',sans-serif;background:#f2f2f0;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+.app{background:#fff;border-radius:16px;box-shadow:0 2px 24px rgba(0,0,0,0.08);overflow:hidden;display:grid;grid-template-columns:280px 1fr;max-width:700px;width:100%}
+.panel{padding:24px;border-right:1px solid #eee;background:#fafaf8;display:flex;flex-direction:column;gap:20px}
+h1{font-size:15px;font-weight:700;color:#111;margin-bottom:4px}
+.group-title{font-size:11px;font-weight:600;color:#999;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+.mode-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mode-btn{font-size:13px;padding:9px 10px;border:1px solid #ddd;border-radius:8px;background:#fff;color:#444;cursor:pointer;transition:all .15s;font-family:inherit}
+.mode-btn.active{background:#111;color:#fff;border-color:#111}
+.field{margin-bottom:12px}
+.field-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+.field-head label{font-size:13px;color:#555}
+.field-head span{font-size:13px;font-weight:600;color:#111}
+input[type=range]{width:100%;accent-color:#111;height:4px}
+.canvas-area{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px;gap:18px;background:#fff}
+.svg-box{border:1px solid #e5e5e3;border-radius:14px;background:#fff;width:320px;height:320px;display:flex;align-items:center;justify-content:center}
+.actions{display:flex;gap:10px}
+.btn{display:flex;align-items:center;gap:6px;padding:9px 18px;border:1px solid #ddd;border-radius:9px;font-size:13px;color:#333;cursor:pointer;background:#fff;font-family:inherit;transition:all .15s}
+.btn:hover{background:#f5f5f3}
+.btn.primary{background:#111;color:#fff;border-color:#111}
+.btn.primary:hover{background:#333}
+.note{font-size:11px;color:#aaa;text-align:center;line-height:1.6}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="panel">
+    <h1>🔑 キーホルダーデザイナー</h1>
+
+    <div>
+      <div class="group-title">形状</div>
+      <div class="mode-grid">
+        <button class="mode-btn active" onclick="setMode('petal')" id="btn-petal">花びら</button>
+        <button class="mode-btn" onclick="setMode('star')" id="btn-star">星形</button>
+        <button class="mode-btn" onclick="setMode('gear')" id="btn-gear">歯車</button>
+        <button class="mode-btn" onclick="setMode('wave')" id="btn-wave">波形</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="group-title">サイズ</div>
+      <div class="field"><div class="field-head"><label>数 (N)</label><span id="v-petals">6</span></div><input type="range" min="3" max="20" step="1" value="6" id="petals" oninput="update()"></div>
+      <div class="field"><div class="field-head"><label>外径</label><span id="v-rout">110</span></div><input type="range" min="50" max="130" step="1" value="110" id="rout" oninput="update()"></div>
+      <div class="field"><div class="field-head"><label>内径</label><span id="v-rin">55</span></div><input type="range" min="10" max="125" step="1" value="55" id="rin" oninput="update()"></div>
+      <div class="field"><div class="field-head"><label>回転角</label><span id="v-rot">0°</span></div><input type="range" min="0" max="360" step="1" value="0" id="rot" oninput="update()"></div>
+    </div>
+
+    <div>
+      <div class="group-title">形状の変形</div>
+      <div class="field"><div class="field-head"><label>丸み</label><span id="v-smooth">50</span></div><input type="range" min="0" max="100" step="1" value="50" id="smooth" oninput="update()"></div>
+      <div class="field"><div class="field-head"><label>ツイスト</label><span id="v-twist">0</span></div><input type="range" min="0" max="100" step="1" value="0" id="twist" oninput="update()"></div>
+      <div class="field"><div class="field-head"><label>中央穴</label><span id="v-hole">0</span></div><input type="range" min="0" max="35" step="1" value="0" id="hole" oninput="update()"></div>
+    </div>
+  </div>
+
+  <div class="canvas-area">
+    <div class="svg-box" id="svgWrap"></div>
+    <div class="actions">
+      <button class="btn" onclick="randomize()">ランダム</button>
+      <button class="btn primary" onclick="downloadSVG()">SVG ダウンロード</button>
+    </div>
+    <div class="note">レーザー加工用・輪郭線のみで出力されます<br>ネット接続不要でこのファイル単体で動作します</div>
+  </div>
+</div>
+
+<script>
+let mode='petal';
+function setMode(m){
+  mode=m;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));
+  document.getElementById('btn-'+m).classList.add('active');
+  update();
+}
+function gv(id){return parseFloat(document.getElementById(id).value)}
+function f(n){return Math.round(n*100)/100}
+
+function buildPath(){
+  const N=Math.round(gv('petals'));
+  const Ro=gv('rout');
+  const Ri=Math.min(gv('rin'),Ro-5);
+  const rot=gv('rot')*Math.PI/180;
+  const sm=gv('smooth')/100;
+  const tw=gv('twist')/100;
+  const cx=150,cy=150;
+
+  if(mode==='petal'){
+    const pts=[];
+    for(let i=0;i<N;i++){
+      const aO=rot+i*2*Math.PI/N;
+      const aN=rot+(i+1)*2*Math.PI/N;
+      const aI=rot+(i+0.5)*2*Math.PI/N+tw*(Math.PI/N);
+      const ox=cx+Ro*Math.cos(aO),oy=cy+Ro*Math.sin(aO);
+      const ix=cx+Ri*Math.cos(aI),iy=cy+Ri*Math.sin(aI);
+      const nx=cx+Ro*Math.cos(aN),ny=cy+Ro*Math.sin(aN);
+      const blend=Ro*(0.5+sm*0.4);
+      const cp1x=cx+blend*Math.cos(aO+(aI-aO)*0.6),cp1y=cy+blend*Math.sin(aO+(aI-aO)*0.6);
+      const cp2x=cx+blend*Math.cos(aN-(aN-aI)*0.6),cp2y=cy+blend*Math.sin(aN-(aN-aI)*0.6);
+      if(i===0)pts.push(`M${f(ox)},${f(oy)}`);
+      pts.push(`Q${f(cp1x)},${f(cp1y)} ${f(ix)},${f(iy)}`);
+      pts.push(`Q${f(cp2x)},${f(cp2y)} ${f(nx)},${f(ny)}`);
+    }
+    return pts.join(' ')+'Z';
+  }
+  if(mode==='star'){
+    const pts=[];
+    for(let i=0;i<N;i++){
+      const aO=rot+i*2*Math.PI/N;
+      const aN=rot+(i+1)*2*Math.PI/N;
+      const aI=rot+(i+0.5)*2*Math.PI/N+tw*(Math.PI/N);
+      const ox=cx+Ro*Math.cos(aO),oy=cy+Ro*Math.sin(aO);
+      const ix=cx+Ri*Math.cos(aI),iy=cy+Ri*Math.sin(aI);
+      const nx=cx+Ro*Math.cos(aN),ny=cy+Ro*Math.sin(aN);
+      if(i===0)pts.push(`M${f(ox)},${f(oy)}`);
+      if(sm<0.02){
+        pts.push(`L${f(ix)},${f(iy)} L${f(nx)},${f(ny)}`);
+      } else {
+        const cpx=(ox+nx)/2+(ix-(ox+nx)/2)*sm;
+        const cpy=(oy+ny)/2+(iy-(oy+ny)/2)*sm;
+        pts.push(`L${f(ix)},${f(iy)}`);
+        pts.push(`Q${f(cpx+(nx-ox)*0.05)},${f(cpy+(ny-oy)*0.05)} ${f(nx)},${f(ny)}`);
+      }
+    }
+    return pts.join(' ')+'Z';
+  }
+  if(mode==='gear'){
+    const pts=[];
+    const tf=0.28+sm*0.3;
+    for(let i=0;i<N;i++){
+      const twistOffset=tw*(Math.PI/N)*0.8;
+      const aC=rot+i*2*Math.PI/N+twistOffset;
+      const half=Math.PI/N*tf;
+      const angs=[aC-Math.PI/N,aC-half,aC-half*0.3,aC+half*0.3,aC+half,aC+Math.PI/N];
+      const rads=[Ri,Ri,Ro,Ro,Ri,Ri];
+      angs.forEach((a,j)=>{
+        const x=cx+rads[j]*Math.cos(a),y=cy+rads[j]*Math.sin(a);
+        pts.push((i===0&&j===0?'M':'L')+`${f(x)},${f(y)}`);
+      });
+    }
+    return pts.join(' ')+'Z';
+  }
+  if(mode==='wave'){
+    const steps=720;
+    const amp=(Ro-Ri)/2,mid=(Ro+Ri)/2;
+    const pts=[];
+    for(let i=0;i<=steps;i++){
+      const t=i/steps,a=rot+t*2*Math.PI;
+      const w1=Math.sin(N*a);
+      const w2=Math.sin(N*a*2+Math.PI/2);
+      const wave=w1*(1-tw*0.7)+w2*(tw*0.7);
+      const ws=sm<0.5?wave:Math.sign(wave)*Math.pow(Math.abs(wave),Math.max(0.2,1-sm*0.8));
+      const r=mid+amp*ws;
+      pts.push((i===0?'M':'L')+`${f(cx+r*Math.cos(a))},${f(cy+r*Math.sin(a))}`);
+    }
+    return pts.join(' ')+'Z';
+  }
+  return '';
+}
+
+function makeSVG(forExport=false){
+  const d=buildPath();
+  const holeR=gv('hole');
+  const sw=forExport?0.5:1.3;
+  const stroke=forExport?'#000':'#1a1a1a';
+  const holeD=holeR>1?` M${f(150+holeR)},150 A${f(holeR)},${f(holeR)} 0 1 0 ${f(150-holeR)},150 A${f(holeR)},${f(holeR)} 0 1 0 ${f(150+holeR)},150`:'';
+  const fr=holeR>1?'fill-rule="evenodd"':'';
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+  <path d="${d}${holeD}" ${fr} fill="none" stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>`;
+}
+
+function update(){
+  document.getElementById('v-petals').textContent=Math.round(gv('petals'));
+  document.getElementById('v-rout').textContent=Math.round(gv('rout'));
+  document.getElementById('v-rin').textContent=Math.round(gv('rin'));
+  document.getElementById('v-rot').textContent=Math.round(gv('rot'))+'°';
+  document.getElementById('v-smooth').textContent=Math.round(gv('smooth'));
+  document.getElementById('v-twist').textContent=Math.round(gv('twist'));
+  document.getElementById('v-hole').textContent=Math.round(gv('hole'));
+  document.getElementById('svgWrap').innerHTML=makeSVG(false);
+}
+
+function downloadSVG(){
+  const svg=makeSVG(true);
+  const blob=new Blob([svg],{type:'image/svg+xml'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='keychain.svg';
+  a.click();
+}
+
+function randomize(){
+  const modes=['petal','star','gear','wave'];
+  setMode(modes[Math.floor(Math.random()*modes.length)]);
+  const rand=(id,mn,mx)=>{document.getElementById(id).value=Math.round(mn+Math.random()*(mx-mn))};
+  rand('petals',3,14);rand('rout',70,125);rand('rin',20,80);
+  rand('rot',0,360);rand('smooth',10,90);rand('twist',0,80);rand('hole',0,18);
+  update();
+}
+update();
+</script>
+</body>
+</html>
